@@ -1,0 +1,7 @@
+[project]
+name = "life"
+version = "0.1.dev1"
+description = "A Python-based simulation that models the behavior and interactions of autonomous creatures in a virtual ecosystem."
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = []
