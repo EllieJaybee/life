@@ -5,7 +5,7 @@ A Python-based simulation that models the behavior and interactions of autonomou
 
 ## Overview
 
-This project simulates the lives of creatures with procedurally-generated names who eat, sleep, talk, attack, and reproduce. Each creature has individual preferences, relationships, and a health system that influences their survival and actions.
+This project simulates the lives of creatures with procedurally-generated names who interact with each other. Each creature has individual preferences, relationships, and status that influences their survival and actions.
 
 ## Features
 
@@ -14,6 +14,7 @@ This project simulates the lives of creatures with procedurally-generated names 
 - **Social Interactions**: Creatures form relationships through conversation and conflict
 - **Reproduction System**: Creatures can reproduce, creating offspring with split health
 - **Health & Aging**: Health and age affect creature behavior and survival
+- **Cooking Mechanic**: Creatures can conjure food of varying qualities with different ingredients
 - **Detailed Logging**: Complete simulation logs track all events and creature states
 
 ## How It Works
@@ -22,6 +23,7 @@ The simulation runs for a configurable number of years, with each creature perfo
 
 - **0-2 years**: Focus on eating and sleeping
 - **3+ years**: Begin social interactions (talking)
+- **10+ years**: Learns to cook
 - **18+ years**: Can reproduce
 - **20+ years**: May attack other creatures
 
