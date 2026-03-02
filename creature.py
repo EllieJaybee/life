@@ -238,7 +238,7 @@ class Creature:
         child.parent = self.name
         self.children.append(child.name)
         current_alive_creatures.append(child.name)
-        self.health = round(self.health / 2)
+        self.health = round(self.health * 0.66)
         self.favorite_activities.append("reproducing")
         logger.info(
             f"{self.name} reproduces. A new creature named {child.name} is born."
