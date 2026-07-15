@@ -3,7 +3,7 @@ import logging
 from random import choice, choices, randint, shuffle
 from statistics import mode
 
-from food import Food
+from food import Food, ingredients
 
 logger = logging.getLogger(__name__)
 
@@ -96,9 +96,14 @@ class Creature:
     favorite_activities: list[str] = field(
         default_factory=lambda: ["eating", "sleeping"]
     )
+    skills: dict[str, dict] = field(init=False)
     activity_dict: dict[str, callable] = field(init=False)
     cooked_food: list[str] = field(default_factory=list)
     food_ate: list[str] = field(default_factory=list)
+    ingredient_preference: dict[str, float] = field(
+        default_factory=lambda: {ingredient: 0.0 for ingredient in ingredients}
+    )
+    activity_affinity: dict[str, float] = field(init=False)
 
     def __post_init__(self):
 
@@ -110,47 +115,79 @@ class Creature:
             "talking": self.talk_to,
             "cooking": self.cook,
         }
+        self.skills = {
+            "combat": 1.0,
+            "cooking": 1.0,
+            "charisma": 1.0,
+        }
+        self.activity_affinity = {
+            "eating": 1.0,
+            "sleeping": 1.0,
+            "attacking": 0.0,
+            "reproducing": 0.0,
+            "talking": 0.0,
+            "cooking": 0.0,
+        }
 
     def age_up(self):
 
         self.age += 1
         if self.age == 3:
             self.favorite_activities.extend(["talking"] * 3)
+            self.activity_affinity["talking"] += 1.0
             logger.info(f"{self.name} has learned to talk.")
         elif self.age == 10:
             self.favorite_activities.extend(["cooking"] * 3)
+            self.activity_affinity["cooking"] += 1.0
             logger.info(f"{self.name} has learned to cook.")
         elif self.age == 18:
             self.favorite_activities.extend(["reproducing"] * 3)
+            self.activity_affinity["reproducing"] += 1.0
             logger.info(f"{self.name} has reached reproductive age.")
         elif self.age == 20:
             self.favorite_activities.extend(["attacking"] * 11)
+            self.activity_affinity["attacking"] += 1.0
             logger.info(f"{self.name} has learnt combat skills.")
-        logger.info(f"{self.name} is now {self.age} years old.")
-        self.hurt(1)
+        self.hurt(1, log=False)
+        logger.info(f"{self.name} is now {self.age} years old and has {self.health} health.")
 
     def attack(self, **kwargs):
 
-        targets: list[str] = kwargs["current_alive_creatures"].copy()
-        targets.remove(self.name)
-        if not targets:
-            logger.info(f"{self.name} wants to attack but there are no targets.")
-            return self.do(**kwargs)
-        if self.hate_list:
-            targets.extend(self.hate_list)
-        target: "Creature" = kwargs["creature_dict"][choice(targets)]
+        if kwargs.get("target"):
+            target = kwargs["target"]
+            is_origin: bool = False
+        else:
+            targets: list[str] = kwargs["current_alive_creatures"].copy()
+            targets.remove(self.name)
+            if not targets:
+                logger.info(f"{self.name} wants to attack but there are no targets.")
+                return self.do(**kwargs)
+            if self.hate_list:
+                targets.extend(self.hate_list)
+            target: "Creature" = kwargs["creature_dict"][choice(targets)]
+            is_origin: bool = True
         logger.info(f"{self.name} attacks {target.name}.")
-        target.hurt(10)
-        self.hurt(1)
+        target.hurt(round(1 * self.skills["combat"]))
+        if is_origin:
+            target.attack(target=self, **kwargs)
         target.hate_list.append(self.name)
+        self.skills["combat"] += 0.25
         self.favorite_activities.append("attacking")
+        self.activity_affinity["attacking"] += 1.0
 
     def cook(self, **kwargs):
 
-        food = Food(chef=self.name, year=kwargs["year"])
+        food = Food(
+            chef=self.name,
+            year=kwargs["year"],
+            chef_skill=self.skills["cooking"],
+            chef_preference=list(self.ingredient_preference.values()),
+        )
         kwargs["food_dict"][food.uuid] = food
-        self.cooked_food.append(food.name)
+        self.cooked_food.append({"name": food.name, "recipe": "".join(food.recipe)})
+        self.skills["cooking"] += 0.25
         self.favorite_activities.append("cooking")
+        self.activity_affinity["cooking"] += 1.0
         logger.info(f"{self.name} cooks some {food.name}.")
 
     def do(self, **kwargs):
@@ -182,22 +219,28 @@ class Creature:
             f"{self.name} eats {food.name} made by {food.chef} in year {food.year}."
         )
         self.heal(food.nutrition)
-        self.food_ate.append(food.name)
+        self.food_ate.append({"name": food.name, "recipe": "".join(food.recipe)})
+        for ingredient in food.recipe:
+            self.ingredient_preference[ingredient] += 1
         self.favorite_activities.append("eating")
+        self.activity_affinity["eating"] += 1.0
 
-    def heal(self, amount: int = 1):
+    def heal(self, amount: int = 1, log: bool = True):
 
-        self.modify_health(amount)
+        self.modify_health(amount, log=log)
 
-    def hurt(self, damage: int = 1):
+    def hurt(self, damage: int = 1, log: bool = True):
 
-        self.modify_health(-damage)
+        self.modify_health(-damage, log=log)
 
-    def influence(self, data: list, other_data: list):
+    def influence(self, **kwargs):
 
+        data: list = kwargs["data"]
+        other_data: list = kwargs["other_data"]
+        amount_copied: int = kwargs["amount_copied"]
         copied_data = data.copy()
         shuffle(copied_data)
-        for i in range(randint(5, 10)):
+        for i in range(amount_copied):
             if copied_data:
                 other_data.append(copied_data.pop())
 
@@ -209,14 +252,15 @@ class Creature:
             if item not in reference_list:
                 list_to_clean.remove(item)
 
-    def modify_health(self, amount: int):
+    def modify_health(self, amount: int, log: bool = True):
 
         self.health += amount
         if self.health < 0:
             self.health = 0
-        logger.info(
-            f"{self.name} {'heals' if amount > 0 else 'takes'} {abs(amount)} {'health' if amount > 0 else 'damage'} and now has {self.health} health."
-        )
+        if log:
+            logger.info(
+                f"{self.name} {'heals' if amount > 0 else 'takes'} {abs(amount)} {'health' if amount > 0 else 'damage'} and now has {self.health} health."
+            )
 
     def reproduce(self, **kwargs):
 
@@ -228,18 +272,19 @@ class Creature:
             self.original_health + (randint(-5, 5)),
         )
         creature_dict[child.name] = child
-        self.influence(self.like_list, child.like_list)
-        self.influence(self.hate_list, child.hate_list)
+        self.influence( data=self.like_list, other_data=child.like_list, amount_copied=randint(5, 10))
+        self.influence(data=self.hate_list, other_data=child.hate_list, amount_copied=randint(5, 10))
         base_activities = ["eating", "sleeping"]
-        self.influence(self.favorite_activities, child.favorite_activities)
+        self.influence(data=self.favorite_activities, other_data=child.favorite_activities, amount_copied=randint(1, 3))
         child.list_cleanup(
             reference_list=base_activities, list_to_clean=child.favorite_activities
         )
         child.parent = self.name
         self.children.append(child.name)
         current_alive_creatures.append(child.name)
-        self.health = round(self.health / 2)
+        self.health = round(self.health * 0.66)
         self.favorite_activities.append("reproducing")
+        self.activity_affinity["reproducing"] += 1.0
         logger.info(
             f"{self.name} reproduces. A new creature named {child.name} is born."
         )
@@ -251,25 +296,36 @@ class Creature:
 
     def talk_to(self, **kwargs):
 
-        targets: list[str] = kwargs["current_alive_creatures"].copy()
-        targets.remove(self.name)
-        if not targets:
-            logger.info(f"{self.name} wants to talk but there are no other creatures.")
-            return self.do(**kwargs)
-        targets.extend(self.like_list)
-        target: "Creature" = kwargs["creature_dict"][choice(targets)]
-        self.like_list.append(target.name)
-        target.like_list.append(self.name)
+        if kwargs.get("target"):
+            target = kwargs["target"]
+            is_origin: bool = False
+        else:
+            targets: list[str] = kwargs["current_alive_creatures"].copy()
+            targets.remove(self.name)
+            if not targets:
+                logger.info(f"{self.name} wants to talk but there are no other creatures.")
+                return self.do(**kwargs)
+            targets.extend(self.like_list)
+            target: "Creature" = kwargs["creature_dict"][choice(targets)]
+            is_origin: bool = True
+        target.like_list.extend([self.name] * round(self.skills["charisma"]))
+        self.skills["charisma"] += 0.25
         logger.info(f"{self.name} talks to {target.name}.")
+        if is_origin:
+            target.talk_to(target=self, **kwargs)
+        self.favorite_activities.append("talking")
+        self.activity_affinity["talking"] += 1.0
 
     def to_dict(self):
 
         return {
             "name": self.name,
             "health": self.health,
+            "original_health": self.original_health,
             "age": self.age,
             "most_hated": mode(self.hate_list) if self.hate_list else None,
             "most_liked": mode(self.like_list) if self.like_list else None,
+            "skills": self.skills,
             "favorite_activity": mode(self.favorite_activities)
             if self.favorite_activities[3:]
             else None,
@@ -277,6 +333,9 @@ class Creature:
             "children": self.children,
             "cooked_food": self.cooked_food,
             "food_ate": self.food_ate,
+            "ingredient_preference": self.ingredient_preference
+            if any(list(self.ingredient_preference.values()))
+            else None,
         }
 
     def __str__(self):

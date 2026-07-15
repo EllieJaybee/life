@@ -15,7 +15,7 @@ def main():
 
     logger = logging.getLogger(__name__)
     logging.basicConfig(
-        filename="life.log", filemode="w", level=logging.INFO, format="%(message)s"
+        filename="life.log", filemode="w", level=logging.INFO, format="%(message)s", encoding="utf-8"
     )
     logger.info("Simulation started.")
 
@@ -48,7 +48,7 @@ def main():
             logger.info(" ")
         alive_creatures = current_alive_creatures
     for creature in creature_dict.values():
-        logger.info(f"{dumps(creature.to_dict(), indent=2)}")
+        logger.info(f"{dumps(creature.to_dict(), indent=2, ensure_ascii=False)}")
     logger.info(
         f"There are {len(alive_creatures)} creatures alive at the end of the simulation."
     )
